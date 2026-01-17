@@ -1,0 +1,242 @@
+<html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Spring Boot Group Chat</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.5.1/sockjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; display: flex; height: 100vh; background: #f0f2f5; }
+
+        /* LOGIN SCREEN */
+        #login-screen { position: fixed; top:0; left:0; width:100%; height:100%; background:white; z-index:99; display:flex; flex-direction:column; align-items:center; justify-content:center;}
+        #login-screen input { padding: 10px; margin: 5px; width: 250px; font-size:16px;}
+        #login-screen button { padding: 10px 20px; background: #0084ff; color: white; border:none; cursor:pointer; font-size:16px;}
+
+        /* MAIN APP LAYOUT */
+        #app-screen { display: none; width: 100%; display: flex; } /* Hidden by default */
+
+        /* SIDEBAR (Group List) */
+        .sidebar { width: 300px; background: white; border-right: 1px solid #ccc; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 20px; background: #eee; font-weight: bold; border-bottom: 1px solid #ddd; }
+        .group-list { flex: 1; overflow-y: auto; }
+        .group-item { padding: 15px; border-bottom: 1px solid #f0f0f0; cursor: pointer; transition: 0.2s; }
+        .group-item:hover { background: #f5f5f5; }
+        .group-item.active { background: #e6f2ff; border-left: 4px solid #0084ff; }
+        .badge { background: red; color: white; border-radius: 50%; padding: 2px 6px; font-size: 12px; float: right; display:none;}
+
+        /* CHAT AREA */
+        .chat-area { flex: 1; display: flex; flex-direction: column; background: #e5ddd5; }
+        .chat-header { padding: 15px; background: #f0f0f0; border-bottom: 1px solid #ccc; font-weight: bold; }
+        .messages { flex: 1; padding: 20px; overflow-y: scroll; display: flex; flex-direction: column; gap: 10px; }
+
+        /* Message Bubbles */
+        .msg { max-width: 60%; padding: 10px; border-radius: 10px; font-size: 14px; position: relative; }
+        .msg-in { align-self: flex-start; background: white; }
+        .msg-out { align-self: flex-end; background: #dcf8c6; }
+        .msg-sender { font-size: 10px; color: #888; margin-bottom: 3px; font-weight: bold; }
+
+        /* Input Area */
+        .input-area { padding: 10px; background: #f0f0f0; display: flex; gap: 10px; }
+        .input-area input { flex: 1; padding: 10px; border-radius: 20px; border: 1px solid #ccc; outline: none; }
+        .input-area button { padding: 10px 20px; background: #0084ff; color: white; border: none; border-radius: 20px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div id="login-screen">
+    <h2>Welcome to Chat</h2>
+    <input type="text" id="phone" placeholder="Enter Phone (e.g., 1111)">
+    <input type="text" id="username" placeholder="Enter Name (e.g., Alice)">
+    <button onclick="login()">Login</button>
+</div>
+
+<div id="app-screen" style="display:none;">
+
+    <div class="sidebar">
+        <div class="sidebar-header" id="user-display">My Groups</div>
+        <div class="group-list" id="group-list">
+        </div>
+        <div style="padding:10px; border-top:1px solid #ddd; text-align:center;">
+            <small>Create group via Postman</small>
+        </div>
+    </div>
+
+    <div class="chat-area">
+        <div class="chat-header" id="current-group-title">Select a Group</div>
+        <div class="messages" id="messages-container"></div>
+        <div class="input-area">
+            <input type="text" id="msg-input" placeholder="Type a message...">
+            <button onclick="sendMessage()">Send</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    var stompClient = null;
+    var myPhone = null;
+    var myName = null;
+    var currentGroupId = null;
+    var myGroups = {}; // Store group details locally
+
+    // -----------------------
+    // 1. LOGIN LOGIC
+    // -----------------------
+    function login() {
+        myPhone = document.getElementById("phone").value;
+        myName = document.getElementById("username").value;
+
+        if(!myPhone || !myName) { alert("Please fill details"); return; }
+
+        // Call REST API to Login
+        var loginData = { phone: myPhone, name: myName };
+
+        fetch('/api/user/login', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(loginData)
+        })
+            .then(response => response.json())
+            .then(user => {
+                // UI Switch
+                document.getElementById("login-screen").style.display = "none";
+                document.getElementById("app-screen").style.display = "flex";
+                document.getElementById("user-display").innerText = myName + "'s Groups";
+
+                // Initialize WebSocket and Load Groups
+                connectAndLoadGroups();
+            })
+            .catch(err => alert("Login Failed: " + err));
+    }
+
+    // -----------------------
+    // 2. WEBSOCKET & GROUPS
+    // -----------------------
+    function connectAndLoadGroups() {
+        var socket = new SockJS('/ws');
+        stompClient = Stomp.over(socket);
+
+        stompClient.connect({}, function (frame) {
+            console.log('Connected: ' + frame);
+
+            // Fetch Groups from REST API
+            fetch('/api/groups/user/' + myPhone)
+                .then(res => res.json())
+                .then(groups => {
+                    groups.forEach(group => {
+                        // Save to local map
+                        myGroups[group.id] = group;
+
+                        // A. Render in Sidebar
+                        renderGroupSidebarItem(group);
+
+                        // B. Subscribe to Topic: /topic/group/{id}
+                        stompClient.subscribe('/topic/group/' + group.id, function (payload) {
+                            var msg = JSON.parse(payload.body);
+                            handleIncomingMessage(msg, group.id);
+                        });
+                    });
+                });
+        });
+    }
+
+    // -----------------------
+    // 3. UI RENDERING
+    // -----------------------
+    function renderGroupSidebarItem(group) {
+        var list = document.getElementById("group-list");
+        var div = document.createElement("div");
+        div.className = "group-item";
+        div.id = "group-btn-" + group.id;
+        div.innerHTML = `<span>${group.groupName}</span> <span class="badge" id="badge-${group.id}">New</span>`;
+
+        div.onclick = function() {
+            selectGroup(group.id);
+        };
+        list.appendChild(div);
+    }
+
+    function selectGroup(groupId) {
+        currentGroupId = groupId;
+        document.getElementById("current-group-title").innerText = myGroups[groupId].groupName;
+
+        // Highlight active in sidebar
+        document.querySelectorAll('.group-item').forEach(el => el.classList.remove('active'));
+        document.getElementById("group-btn-" + groupId).classList.add('active');
+
+        // Hide Badge
+        document.getElementById("badge-" + groupId).style.display = "none";
+
+        // Load History via REST
+        var container = document.getElementById("messages-container");
+        container.innerHTML = "Loading...";
+
+        fetch('/api/groups/' + groupId + '/messages')
+            .then(res => res.json())
+            .then(msgs => {
+                container.innerHTML = "";
+                msgs.forEach(m => appendMessageToUI(m));
+                scrollToBottom();
+            });
+    }
+
+    // -----------------------
+    // 4. SENDING MESSAGES
+    // -----------------------
+    function sendMessage() {
+        if(!currentGroupId) { alert("Select a group first!"); return; }
+
+        var input = document.getElementById("msg-input");
+        var content = input.value;
+        if(!content) return;
+
+        var msgObj = {
+            senderName: myPhone, // Sending ID or Name based on your backend logic
+            content: content
+        };
+
+        // Send to: /app/chat/{groupId}
+        stompClient.send("/app/chat/" + currentGroupId, {}, JSON.stringify(msgObj));
+        input.value = "";
+    }
+
+    // -----------------------
+    // 5. RECEIVING MESSAGES
+    // -----------------------
+    function handleIncomingMessage(msg, groupId) {
+        // If we are looking at this group, show message immediately
+        if(currentGroupId === groupId) {
+            appendMessageToUI(msg);
+            scrollToBottom();
+        } else {
+            // Otherwise show "New" badge
+            var badge = document.getElementById("badge-" + groupId);
+            if(badge) badge.style.display = "inline";
+        }
+    }
+
+    function appendMessageToUI(msg) {
+        var container = document.getElementById("messages-container");
+        var div = document.createElement("div");
+
+        // Check if I sent it (to style right/left)
+        var isMe = (msg.senderName === myPhone);
+        div.className = "msg " + (isMe ? "msg-out" : "msg-in");
+
+        div.innerHTML = `
+                <div class="msg-sender">${msg.senderName}</div>
+                <div>${msg.content}</div>
+            `;
+        container.appendChild(div);
+    }
+
+    function scrollToBottom() {
+        var container = document.getElementById("messages-container");
+        container.scrollTop = container.scrollHeight;
+    }
+
+</script>
+</body>
+</html>
