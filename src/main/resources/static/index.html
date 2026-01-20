@@ -1,242 +1,880 @@
-<html>
+<!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
-    <title>Spring Boot Group Chat</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WhatsApp Clone</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.5.1/sockjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 
     <style>
-        body { font-family: 'Segoe UI', sans-serif; margin: 0; display: flex; height: 100vh; background: #f0f2f5; }
+        :root {
+            --app-bg: #d1d7db;
+            --sidebar-bg: #ffffff;
+            --chat-bg: #efeae2;
+            --primary: #00a884;
+            --incoming-bg: #ffffff;
+            --outgoing-bg: #d9fdd3;
+            --text-primary: #111b21;
+            --text-secondary: #667781;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Helvetica Neue', sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            background: var(--app-bg);
+            overflow: hidden;
+        }
+
+        /* SCROLLBAR */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 3px;
+        }
+
+        /* UTILS */
+        .hidden {
+            display: none !important;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 14px;
+            transition: 0.2s;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #008f6f;
+        }
+
+        .btn-cancel {
+            background: transparent;
+            color: var(--text-secondary);
+            border: 1px solid #ccc;
+            margin-right: 8px;
+        }
 
         /* LOGIN SCREEN */
-        #login-screen { position: fixed; top:0; left:0; width:100%; height:100%; background:white; z-index:99; display:flex; flex-direction:column; align-items:center; justify-content:center;}
-        #login-screen input { padding: 10px; margin: 5px; width: 250px; font-size:16px;}
-        #login-screen button { padding: 10px 20px; background: #0084ff; color: white; border:none; cursor:pointer; font-size:16px;}
+        #login-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--app-bg);
+            z-index: 99;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #login-screen::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 220px;
+            background: var(--primary);
+            z-index: -1;
+        }
+
+        .login-box {
+            background: white;
+            padding: 40px;
+            border-radius: 3px;
+            box-shadow: 0 17px 50px 0 rgba(11, 20, 26, .19), 0 12px 15px 0 rgba(11, 20, 26, .24);
+            text-align: center;
+            width: 400px;
+            max-width: 90%;
+        }
+
+        .login-box h2 {
+            color: var(--text-primary);
+            margin-bottom: 20px;
+            font-weight: 300;
+            font-size: 28px;
+        }
+
+        .login-box input {
+            padding: 10px;
+            margin: 10px 0;
+            width: 100%;
+            box-sizing: border-box;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 16px;
+        }
 
         /* MAIN APP LAYOUT */
-        #app-screen { display: none; width: 100%; display: flex; } /* Hidden by default */
+        #app-screen {
+            display: flex;
+            width: 100%;
+            height: 100%;
+            max-width: 1600px;
+            margin: 0 auto;
+            background: white;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
+            position: relative;
+        }
 
         /* SIDEBAR (Group List) */
-        .sidebar { width: 300px; background: white; border-right: 1px solid #ccc; display: flex; flex-direction: column; }
-        .sidebar-header { padding: 20px; background: #eee; font-weight: bold; border-bottom: 1px solid #ddd; }
-        .group-list { flex: 1; overflow-y: auto; }
-        .group-item { padding: 15px; border-bottom: 1px solid #f0f0f0; cursor: pointer; transition: 0.2s; }
-        .group-item:hover { background: #f5f5f5; }
-        .group-item.active { background: #e6f2ff; border-left: 4px solid #0084ff; }
-        .badge { background: red; color: white; border-radius: 50%; padding: 2px 6px; font-size: 12px; float: right; display:none;}
+        .sidebar {
+            width: 350px;
+            background: var(--sidebar-bg);
+            border-right: 1px solid #e9edef;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar-header {
+            padding: 10px 16px;
+            background: #f0f2f5;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #e9edef;
+            height: 60px;
+            box-sizing: border-box;
+        }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+        }
+
+        .user-avatar-small {
+            width: 40px;
+            height: 40px;
+            background: #dfe3e5;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            color: white;
+            font-weight: bold;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 10px;
+        }
+
+        .icon-btn {
+            cursor: pointer;
+            color: #54656f;
+            font-size: 20px;
+            border: none;
+            background: none;
+            padding: 8px;
+            border-radius: 50%;
+        }
+
+        .icon-btn:hover {
+            background: rgba(0, 0, 0, 0.05);
+        }
+
+        .group-list {
+            flex: 1;
+            overflow-y: auto;
+            background: white;
+        }
+
+        .group-item {
+            padding: 0 15px;
+            height: 72px;
+            border-bottom: 1px solid #f0f2f5;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            transition: 0.1s;
+        }
+
+        .group-item:hover {
+            background: #f5f6f6;
+        }
+
+        .group-item.active {
+            background: #f0f2f5;
+        }
+
+        .avatar {
+            width: 45px;
+            height: 45px;
+            background: #dfe3e5;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 18px;
+            flex-shrink: 0;
+        }
+
+        .group-info {
+            flex: 1;
+            border-bottom: 1px solid #f0f2f5;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .group-item:last-child .group-info {
+            border-bottom: none;
+        }
+
+        .group-name {
+            font-weight: 400;
+            font-size: 17px;
+            margin-bottom: 3px;
+            color: var(--text-primary);
+        }
+
+        .last-msg {
+            font-size: 14px;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .badge {
+            background: #25d366;
+            color: white;
+            border-radius: 50%;
+            padding: 0 6px;
+            min-width: 14px;
+            height: 20px;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
 
         /* CHAT AREA */
-        .chat-area { flex: 1; display: flex; flex-direction: column; background: #e5ddd5; }
-        .chat-header { padding: 15px; background: #f0f0f0; border-bottom: 1px solid #ccc; font-weight: bold; }
-        .messages { flex: 1; padding: 20px; overflow-y: scroll; display: flex; flex-direction: column; gap: 10px; }
+        .chat-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: var(--chat-bg);
+            position: relative;
+        }
+
+        .chat-area::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0.06;
+            background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png');
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .chat-header {
+            padding: 10px 16px;
+            background: #f0f2f5;
+            border-bottom: 1px solid #d1d7db;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            z-index: 1;
+            height: 60px;
+            box-sizing: border-box;
+        }
+
+        .current-chat-info h4 {
+            margin: 0;
+            font-size: 16px;
+            color: var(--text-primary);
+            font-weight: 500;
+        }
+
+        .current-chat-info small {
+            color: var(--text-secondary);
+            font-size: 13px;
+        }
+
+        .messages {
+            flex: 1;
+            padding: 20px 60px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 1;
+        }
 
         /* Message Bubbles */
-        .msg { max-width: 60%; padding: 10px; border-radius: 10px; font-size: 14px; position: relative; }
-        .msg-in { align-self: flex-start; background: white; }
-        .msg-out { align-self: flex-end; background: #dcf8c6; }
-        .msg-sender { font-size: 10px; color: #888; margin-bottom: 3px; font-weight: bold; }
+        .msg {
+            max-width: 60%;
+            padding: 6px 10px 8px 10px;
+            border-radius: 8px;
+            font-size: 14px;
+            position: relative;
+            box-shadow: 0 1px 0.5px rgba(0, 0, 0, 0.13);
+            line-height: 19px;
+            color: #111b21;
+        }
+
+        .msg-in {
+            align-self: flex-start;
+            background: white;
+            border-top-left-radius: 0;
+        }
+
+        .msg-out {
+            align-self: flex-end;
+            background: var(--outgoing-bg);
+            border-top-right-radius: 0;
+        }
+
+        .msg-sender {
+            font-size: 13px;
+            color: var(--primary);
+            margin-bottom: 2px;
+            font-weight: 500;
+            display: block;
+            cursor: pointer;
+        }
+
+        .msg-time {
+            font-size: 11px;
+            color: #667781;
+            margin-top: 2px;
+            float: right;
+            margin-left: 10px;
+            position: relative;
+            top: 4px;
+        }
 
         /* Input Area */
-        .input-area { padding: 10px; background: #f0f0f0; display: flex; gap: 10px; }
-        .input-area input { flex: 1; padding: 10px; border-radius: 20px; border: 1px solid #ccc; outline: none; }
-        .input-area button { padding: 10px 20px; background: #0084ff; color: white; border: none; border-radius: 20px; cursor: pointer; }
+        .input-area {
+            padding: 10px 16px;
+            background: #f0f2f5;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            z-index: 1;
+        }
+
+        .input-area input {
+            flex: 1;
+            padding: 12px 15px;
+            border-radius: 8px;
+            border: 1px solid white;
+            outline: none;
+            font-size: 15px;
+        }
+
+        .input-area input:focus {
+            border: 1px solid #ccc;
+        }
+
+        /* NO CHAT SELECTED STATE */
+        .no-chat {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #f0f2f5;
+            border-bottom: 6px solid #25d366;
+            z-index: 2;
+        }
+
+        .no-chat-img {
+            width: 300px;
+            margin-bottom: 30px;
+            opacity: 0.8;
+        }
+
+        .no-chat h2 {
+            color: #41525d;
+            font-weight: 300;
+            margin-bottom: 10px;
+        }
+
+        .no-chat p {
+            color: #667781;
+        }
+
+
+        /* MODALS */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.3);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal {
+            background: white;
+            width: 400px;
+            padding: 25px;
+            border-radius: 4px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .modal h3 {
+            margin-top: 0;
+            color: var(--text-primary);
+        }
+
+        .modal label {
+            display: block;
+            margin: 15px 0 5px;
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+
+        .modal input {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 10px;
+            border: 1px solid #ccc;
+            border-radius: 3px;
+            box-sizing: border-box;
+        }
+
+        .modal-buttons {
+            margin-top: 20px;
+            text-align: right;
+        }
     </style>
 </head>
+
 <body>
 
-<div id="login-screen">
-    <h2>Welcome to Chat</h2>
-    <input type="text" id="phone" placeholder="Enter Phone (e.g., 1111)">
-    <input type="text" id="username" placeholder="Enter Name (e.g., Alice)">
-    <button onclick="login()">Login</button>
-</div>
-
-<div id="app-screen" style="display:none;">
-
-    <div class="sidebar">
-        <div class="sidebar-header" id="user-display">My Groups</div>
-        <div class="group-list" id="group-list">
-        </div>
-        <div style="padding:10px; border-top:1px solid #ddd; text-align:center;">
-            <small>Create group via Postman</small>
+    <!-- LOGIN -->
+    <div id="login-screen">
+        <div class="login-box">
+            <h2 style="color: #00a884;">WhatsApp Clone</h2>
+            <div style="margin-bottom: 20px; font-size: 14px; color: #666;">Enter your details to start chatting</div>
+            <input type="text" id="phone" placeholder="Phone Number (e.g. 1111)">
+            <input type="text" id="username" placeholder="Display Name">
+            <button class="btn btn-primary" style="width:100%; margin-top: 10px;" onclick="login()">Start
+                Messaging</button>
         </div>
     </div>
 
-    <div class="chat-area">
-        <div class="chat-header" id="current-group-title">Select a Group</div>
-        <div class="messages" id="messages-container"></div>
-        <div class="input-area">
-            <input type="text" id="msg-input" placeholder="Type a message...">
-            <button onclick="sendMessage()">Send</button>
+    <!-- MAIN APP -->
+    <div id="app-screen" class="hidden">
+
+        <!-- SIDEBAR -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <div class="user-profile" title="Logout" onclick="logout()">
+                    <div class="user-avatar-small" id="my-avatar">?</div>
+                    <span id="user-display" style="font-weight: 500;">...</span>
+                </div>
+                <div class="action-buttons">
+                    <!-- New Individual Chat -->
+                    <button class="icon-btn" onclick="openModal('modal-chat')" title="New Chat">
+                        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+                            <path
+                                d="M19.005 3.175H4.674C3.642 3.175 3 3.789 3 4.821V21.02l3.544-3.514h12.461c1.033 0 2.064-1.06 2.064-2.093V4.821c-.001-1.032-1.032-1.646-2.064-1.646zm-4.989 9.869H6.666a.664.664 0 0 1 0-1.328h7.35a.664.664 0 0 1 0 1.328zM19 19.5H5v-14h14v14z" />
+                        </svg>
+                    </button>
+                    <!-- New Group -->
+                    <button class="icon-btn" onclick="openModal('modal-group')" title="New Group">
+                        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+                            <path
+                                d="M12.001 2.002c-5.522 0-9.999 4.477-9.999 9.999 0 5.523 4.477 10 9.999 10 5.523 0 10-4.477 10-10 0-5.522-4.477-9.999-10-9.999zm0 18.665c-4.778 0-8.665-3.887-8.665-8.666 0-4.778 3.887-8.665 8.665-8.665 4.777 0 8.665 3.887 8.665 8.665 0 4.779-3.887 8.666-8.665 8.666zm5.333-9.333H12.668V6.668a.666.666 0 1 0-1.333 0v4.666H6.668a.666.666 0 1 0 0 1.333h4.667v4.667a.667.667 0 1 0 1.333 0v-4.667h4.666a.666.666 0 1 0 0-1.333z" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            <div class="group-list" id="group-list">
+                <!-- Loaded JS -->
+            </div>
+        </div>
+
+        <!-- CHAT AREA -->
+        <div class="chat-area hidden" id="chat-interface">
+            <div class="chat-header">
+                <div class="avatar" id="header-avatar" style="width:40px; height:40px;">?</div>
+                <div class="current-chat-info">
+                    <h4 id="current-group-title">...</h4>
+                    <small id="current-group-members">...</small>
+                </div>
+            </div>
+            <div class="messages" id="messages-container"></div>
+            <div class="input-area">
+                <input type="text" id="msg-input" placeholder="Type a message" onkeypress="handleEnter(event)">
+                <button class="icon-btn" onclick="sendMessage()">
+                    <svg viewBox="0 0 24 24" width="24" height="24" fill="#54656f">
+                        <path d="M1.101 21.757L23.8 12.028 1.101 2.3l.011 7.912 13.623 1.816-13.623 1.817-.011 7.912z">
+                        </path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- EMPTY STATE -->
+        <div class="no-chat" id="no-chat-view">
+            <div style="text-align:center;">
+                <h2 style="color: #41525d; font-weight: 300;">WhatsApp for Web</h2>
+                <p style="font-size: 14px; color: #667781; margin-top: 15px;">Send and receive messages without keeping
+                    your phone online.</p>
+            </div>
+        </div>
+
+    </div>
+
+
+    <!-- MODALS -->
+
+    <!-- New Individual Chat Modal -->
+    <div id="modal-chat" class="modal-overlay hidden">
+        <div class="modal">
+            <h3>Start New Chat</h3>
+            <label>Enter Phone Number</label>
+            <input type="text" id="new-chat-phone" placeholder="e.g. 2222">
+            <div class="modal-buttons">
+                <button class="btn btn-cancel" onclick="closeModal('modal-chat')">Cancel</button>
+                <button class="btn btn-primary" onclick="createIndividualChat()">Chat</button>
+            </div>
         </div>
     </div>
-</div>
 
-<script>
-    var stompClient = null;
-    var myPhone = null;
-    var myName = null;
-    var currentGroupId = null;
-    var myGroups = {}; // Store group details locally
+    <!-- New Group Modal -->
+    <div id="modal-group" class="modal-overlay hidden">
+        <div class="modal">
+            <h3>Create New Group</h3>
+            <label>Group Name</label>
+            <input type="text" id="new-group-name" placeholder="e.g. Family">
+            <label>Members (comma separated phone numbers)</label>
+            <input type="text" id="new-group-members" placeholder="e.g. 2222, 3333">
+            <div class="modal-buttons">
+                <button class="btn btn-cancel" onclick="closeModal('modal-group')">Cancel</button>
+                <button class="btn btn-primary" onclick="createGroup()">Create</button>
+            </div>
+        </div>
+    </div>
 
-    // -----------------------
-    // 1. LOGIN LOGIC
-    // -----------------------
-    function login() {
-        myPhone = document.getElementById("phone").value;
-        myName = document.getElementById("username").value;
 
-        if(!myPhone || !myName) { alert("Please fill details"); return; }
+    <script>
+        var stompClient = null;
+        var myPhone = null;
+        var myName = null;
+        var currentGroupId = null;
+        var myGroups = {};
+        const COLORS = ['#00a884', '#e542a3', '#1f7aec', '#ffc107', '#667781'];
 
-        // Call REST API to Login
-        var loginData = { phone: myPhone, name: myName };
+        // --- INITIALIZATION ---
+        window.onload = function () {
+            checkLogin();
+        };
 
-        fetch('/api/user/login', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(loginData)
-        })
-            .then(response => response.json())
-            .then(user => {
-                // UI Switch
-                document.getElementById("login-screen").style.display = "none";
-                document.getElementById("app-screen").style.display = "flex";
-                document.getElementById("user-display").innerText = myName + "'s Groups";
+        function checkLogin() {
+            // Persistent Login Check
+            const savedPhone = localStorage.getItem('ws_phone');
+            const savedName = localStorage.getItem('ws_name');
 
-                // Initialize WebSocket and Load Groups
-                connectAndLoadGroups();
+            if (savedPhone && savedName) {
+                myPhone = savedPhone;
+                myName = savedName;
+                initApp();
+            } else {
+                // Show Login
+                document.getElementById('login-screen').classList.remove('hidden');
+            }
+        }
+
+        // --- AUTH ---
+        function login() {
+            myPhone = document.getElementById("phone").value;
+            myName = document.getElementById("username").value;
+
+            if (!myPhone || !myName) { alert("Please fill details"); return; }
+
+            var loginData = { phone: myPhone, name: myName };
+
+            fetch('/api/user/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(loginData)
             })
-            .catch(err => alert("Login Failed: " + err));
-    }
+                .then(response => response.json())
+                .then(user => {
+                    // Save to Storage
+                    localStorage.setItem('ws_phone', myPhone);
+                    localStorage.setItem('ws_name', myName);
+                    initApp();
+                })
+                .catch(err => alert("Login Failed: " + err));
+        }
 
-    // -----------------------
-    // 2. WEBSOCKET & GROUPS
-    // -----------------------
-    function connectAndLoadGroups() {
-        var socket = new SockJS('/ws');
-        stompClient = Stomp.over(socket);
+        function logout() {
+            if (confirm("Log out?")) {
+                localStorage.removeItem('ws_phone');
+                localStorage.removeItem('ws_name');
+                window.location.reload();
+            }
+        }
 
-        stompClient.connect({}, function (frame) {
-            console.log('Connected: ' + frame);
+        function initApp() {
+            document.getElementById("login-screen").classList.add('hidden');
+            document.getElementById("app-screen").classList.remove('hidden');
 
-            // Fetch Groups from REST API
-            fetch('/api/groups/user/' + myPhone)
+            document.getElementById("user-display").innerText = myName;
+            document.getElementById("my-avatar").innerText = myName.charAt(0).toUpperCase();
+            document.getElementById("my-avatar").style.backgroundColor = getColor(myName);
+
+            connectAndLoadGroups();
+        }
+
+        // --- ACTIONS (MODALS) ---
+        function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+        function createIndividualChat() {
+            var targetPhone = document.getElementById("new-chat-phone").value;
+            if (!targetPhone) return;
+            if (targetPhone === myPhone) { alert("Can't chat with yourself"); return; }
+
+            closeModal('modal-chat');
+
+            var req = { senderPhone: myPhone, receiverPhone: targetPhone };
+
+            fetch('/api/chat/individual', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(req)
+            })
                 .then(res => res.json())
-                .then(groups => {
-                    groups.forEach(group => {
-                        // Save to local map
-                        myGroups[group.id] = group;
+                .then(group => handleNewGroup(group));
+        }
 
-                        // A. Render in Sidebar
-                        renderGroupSidebarItem(group);
+        function createGroup() {
+            var name = document.getElementById("new-group-name").value;
+            var membersInput = document.getElementById("new-group-members").value;
 
-                        // B. Subscribe to Topic: /topic/group/{id}
-                        stompClient.subscribe('/topic/group/' + group.id, function (payload) {
-                            var msg = JSON.parse(payload.body);
-                            handleIncomingMessage(msg, group.id);
+            if (!name) { alert("Name required"); return; }
+
+            closeModal('modal-group');
+
+            var members = membersInput ? membersInput.split(',').map(s => s.trim()) : [];
+
+            fetch(`/api/groups/create?name=${encodeURIComponent(name)}&myPhone=${encodeURIComponent(myPhone)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(members)
+            })
+                .then(res => res.json())
+                .then(group => {
+                    alert("Group Created");
+                    handleNewGroup(group);
+                });
+        }
+
+        function handleNewGroup(group) {
+            if (!myGroups[group.id]) {
+                myGroups[group.id] = group;
+                renderGroupSidebarItem(group);
+                subscribeToGroup(group.id);
+            }
+            selectGroup(group.id);
+        }
+
+        // --- WEBSOCKET ---
+        function connectAndLoadGroups() {
+            var socket = new SockJS('/ws');
+            stompClient = Stomp.over(socket);
+            stompClient.debug = null;
+
+            stompClient.connect({}, function (frame) {
+                console.log('Connected');
+                fetch('/api/groups/user/' + myPhone)
+                    .then(res => res.json())
+                    .then(groups => {
+                        groups.forEach(group => {
+                            myGroups[group.id] = group;
+                            renderGroupSidebarItem(group);
+                            subscribeToGroup(group.id);
                         });
                     });
-                });
-        });
-    }
-
-    // -----------------------
-    // 3. UI RENDERING
-    // -----------------------
-    function renderGroupSidebarItem(group) {
-        var list = document.getElementById("group-list");
-        var div = document.createElement("div");
-        div.className = "group-item";
-        div.id = "group-btn-" + group.id;
-        div.innerHTML = `<span>${group.groupName}</span> <span class="badge" id="badge-${group.id}">New</span>`;
-
-        div.onclick = function() {
-            selectGroup(group.id);
-        };
-        list.appendChild(div);
-    }
-
-    function selectGroup(groupId) {
-        currentGroupId = groupId;
-        document.getElementById("current-group-title").innerText = myGroups[groupId].groupName;
-
-        // Highlight active in sidebar
-        document.querySelectorAll('.group-item').forEach(el => el.classList.remove('active'));
-        document.getElementById("group-btn-" + groupId).classList.add('active');
-
-        // Hide Badge
-        document.getElementById("badge-" + groupId).style.display = "none";
-
-        // Load History via REST
-        var container = document.getElementById("messages-container");
-        container.innerHTML = "Loading...";
-
-        fetch('/api/groups/' + groupId + '/messages')
-            .then(res => res.json())
-            .then(msgs => {
-                container.innerHTML = "";
-                msgs.forEach(m => appendMessageToUI(m));
-                scrollToBottom();
             });
-    }
-
-    // -----------------------
-    // 4. SENDING MESSAGES
-    // -----------------------
-    function sendMessage() {
-        if(!currentGroupId) { alert("Select a group first!"); return; }
-
-        var input = document.getElementById("msg-input");
-        var content = input.value;
-        if(!content) return;
-
-        var msgObj = {
-            senderName: myPhone, // Sending ID or Name based on your backend logic
-            content: content
-        };
-
-        // Send to: /app/chat/{groupId}
-        stompClient.send("/app/chat/" + currentGroupId, {}, JSON.stringify(msgObj));
-        input.value = "";
-    }
-
-    // -----------------------
-    // 5. RECEIVING MESSAGES
-    // -----------------------
-    function handleIncomingMessage(msg, groupId) {
-        // If we are looking at this group, show message immediately
-        if(currentGroupId === groupId) {
-            appendMessageToUI(msg);
-            scrollToBottom();
-        } else {
-            // Otherwise show "New" badge
-            var badge = document.getElementById("badge-" + groupId);
-            if(badge) badge.style.display = "inline";
         }
-    }
 
-    function appendMessageToUI(msg) {
-        var container = document.getElementById("messages-container");
-        var div = document.createElement("div");
+        function subscribeToGroup(groupId) {
+            stompClient.subscribe('/topic/group/' + groupId, function (payload) {
+                var msg = JSON.parse(payload.body);
+                handleIncomingMessage(msg, groupId);
+            });
+        }
 
-        // Check if I sent it (to style right/left)
-        var isMe = (msg.senderName === myPhone);
-        div.className = "msg " + (isMe ? "msg-out" : "msg-in");
+        // --- RENDER ---
+        function renderGroupSidebarItem(group) {
+            var list = document.getElementById("group-list");
 
-        div.innerHTML = `
-                <div class="msg-sender">${msg.senderName}</div>
-                <div>${msg.content}</div>
-            `;
-        container.appendChild(div);
-    }
+            var displayName = group.groupName;
+            var isGroup = (group.type === 'GROUP');
 
-    function scrollToBottom() {
-        var container = document.getElementById("messages-container");
-        container.scrollTop = container.scrollHeight;
-    }
+            if (!isGroup || !displayName) {
+                var other = group.members.find(m => m.phoneNumber !== myPhone);
+                displayName = other ? other.name : "Unknown";
+            }
 
-</script>
+            var initial = displayName ? displayName.charAt(0).toUpperCase() : "?";
+            var bgColor = getColor(displayName);
+
+            var div = document.createElement("div");
+            div.className = "group-item";
+            div.id = "group-btn-" + group.id;
+            div.onclick = function () { selectGroup(group.id); };
+
+            div.innerHTML = `
+            <div class="avatar" style="background:${bgColor}">${initial}</div>
+            <div class="group-info">
+                <div style="display:flex; justify-content:space-between;">
+                    <div class="group-name">${displayName}</div>
+                    <div class="last-msg" style="font-size:11px;"></div>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <div class="last-msg">Click to chat</div>
+                    <div class="badge hidden" id="badge-${group.id}">!</div>
+                </div>
+            </div>
+        `;
+            list.appendChild(div);
+        }
+
+        function selectGroup(groupId) {
+            currentGroupId = groupId;
+            var group = myGroups[groupId];
+
+            // Show Chat Interface
+            document.getElementById("no-chat-view").classList.add("hidden");
+            document.getElementById("chat-interface").classList.remove("hidden");
+
+            // Update Header
+            var displayName = group.groupName;
+            var isGroup = (group.type === 'GROUP');
+
+            if (!isGroup || !displayName) {
+                var other = group.members.find(m => m.phoneNumber !== myPhone);
+                displayName = other ? other.name : "Unknown";
+            }
+
+            document.getElementById("current-group-title").innerText = displayName;
+            document.getElementById("header-avatar").innerText = displayName.charAt(0).toUpperCase();
+            document.getElementById("header-avatar").style.backgroundColor = getColor(displayName);
+
+            var memberNames = group.members.map(m => m.name).join(", ");
+            document.getElementById("current-group-members").innerText = isGroup ? memberNames : "1-to-1 Chat";
+
+            // Highlight
+            document.querySelectorAll('.group-item').forEach(el => el.classList.remove('active'));
+            var btn = document.getElementById("group-btn-" + groupId);
+            if (btn) btn.classList.add('active');
+
+            // Hide Badge
+            var badge = document.getElementById("badge-" + groupId);
+            if (badge) badge.classList.add('hidden');
+
+            // Load History
+            var container = document.getElementById("messages-container");
+            container.innerHTML = "";
+
+            fetch('/api/groups/' + groupId + '/messages')
+                .then(res => res.json())
+                .then(msgs => {
+                    msgs.forEach(m => appendMessageToUI(m));
+                    scrollToBottom();
+                });
+        }
+
+        function sendMessage() {
+            if (!currentGroupId) return;
+            var input = document.getElementById("msg-input");
+            var content = input.value;
+            if (!content) return;
+
+            var msgObj = { senderName: myPhone, content: content };
+            stompClient.send("/app/chat/" + currentGroupId, {}, JSON.stringify(msgObj));
+            input.value = "";
+        }
+
+        function handleEnter(e) {
+            if (e.key === 'Enter') sendMessage();
+        }
+
+        function handleIncomingMessage(msg, groupId) {
+            if (currentGroupId === groupId) {
+                appendMessageToUI(msg);
+                scrollToBottom();
+            } else {
+                var badge = document.getElementById("badge-" + groupId);
+                if (badge) badge.classList.remove('hidden');
+            }
+        }
+
+        function appendMessageToUI(msg) {
+            var container = document.getElementById("messages-container");
+            var div = document.createElement("div");
+
+            var isMe = (msg.senderName === myPhone);
+            div.className = "msg " + (isMe ? "msg-out" : "msg-in");
+
+            var date = new Date(msg.timestamp);
+            var timeStr = date.getHours() + ":" + String(date.getMinutes()).padStart(2, '0');
+
+            div.innerHTML = `
+            ${!isMe ? `<span class="msg-sender">${msg.senderName}</span>` : ''}
+            <div>${msg.content}<span class="msg-time">${timeStr}</span></div>
+        `;
+            container.appendChild(div);
+        }
+
+        function scrollToBottom() {
+            var c = document.getElementById("messages-container");
+            c.scrollTop = c.scrollHeight;
+        }
+
+        function getColor(str) {
+            if (!str) return COLORS[0];
+            let hash = 0;
+            for (let i = 0; i < str.length; i++) hash = str.charCodeAt(i) + ((hash << 5) - hash);
+            return COLORS[Math.abs(hash) % COLORS.length];
+        }
+
+    </script>
 </body>
+
 </html>

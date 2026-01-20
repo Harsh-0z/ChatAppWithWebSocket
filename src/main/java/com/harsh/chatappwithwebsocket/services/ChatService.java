@@ -1,8 +1,8 @@
 package com.harsh.chatappwithwebsocket.services;
 
-
 import com.harsh.chatappwithwebsocket.entities.AppUser;
 import com.harsh.chatappwithwebsocket.entities.ChatGroup;
+import com.harsh.chatappwithwebsocket.entities.ChatType;
 import com.harsh.chatappwithwebsocket.entities.Message;
 import com.harsh.chatappwithwebsocket.repositories.AppUserRepository;
 import com.harsh.chatappwithwebsocket.repositories.ChatGroupRepository;
@@ -14,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Date;
 import java.util.List;
 
-
 @Service
 @RequiredArgsConstructor
 public class ChatService {
@@ -22,7 +21,6 @@ public class ChatService {
     private final AppUserRepository userRepo;
     private final ChatGroupRepository groupRepo;
     private final MessageRepository messageRepo;
-
 
     public AppUser registerOrLogin(String phoneNumber, String name) {
         return userRepo.findByPhoneNumber(phoneNumber)
@@ -38,6 +36,7 @@ public class ChatService {
     public ChatGroup createGroup(String groupName, String creatorPhone, List<String> memberPhones) {
         ChatGroup group = new ChatGroup();
         group.setGroupName(groupName);
+        group.setType(ChatType.GROUP);
 
         memberPhones.add(creatorPhone);
 
@@ -50,6 +49,33 @@ public class ChatService {
         return groupRepo.save(group);
     }
 
+    @Transactional
+    public ChatGroup createOrGetIndividualChat(String senderPhone, String receiverPhone) {
+        // 1. Check if chat already exists
+        AppUser sender = userRepo.findByPhoneNumber(senderPhone)
+                .orElseThrow(() -> new RuntimeException("Sender not found"));
+        AppUser receiver = userRepo.findByPhoneNumber(receiverPhone)
+                .orElseThrow(() -> new RuntimeException("Receiver not found"));
+
+        // Naive approach: Retrieve all groups for sender, check if any contains
+        // receiver and is INDIVIDUAL
+        // In Prod: Use a custom JPQL query
+        List<ChatGroup> senderGroups = groupRepo.findByMembersContaining(sender);
+
+        for (ChatGroup g : senderGroups) {
+            if (g.getType() == ChatType.INDIVIDUAL && g.getMembers().contains(receiver)) {
+                return g;
+            }
+        }
+
+        // 2. Create new
+        ChatGroup newChat = new ChatGroup();
+        newChat.setType(ChatType.INDIVIDUAL);
+        newChat.setGroupName(null); // No name for 1-to-1
+        newChat.getMembers().add(sender);
+        newChat.getMembers().add(receiver);
+        return groupRepo.save(newChat);
+    }
 
     public List<ChatGroup> getGroupsForUser(String phoneNumber) {
         AppUser user = userRepo.findByPhoneNumber(phoneNumber)
@@ -57,7 +83,6 @@ public class ChatService {
 
         return groupRepo.findByMembersContaining(user);
     }
-
 
     @Transactional
     public Message saveMessage(Long groupId, Message message) {
